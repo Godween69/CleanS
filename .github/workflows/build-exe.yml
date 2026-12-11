@@ -1,0 +1,38 @@
+# Сборка CleanS.exe и публикация в Releases.
+# Запуск: при отправке тега v* (например v0.1.0) или вручную во вкладке Actions.
+name: Сборка CleanS.exe
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+# Право создавать релиз
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Сборка exe
+        shell: pwsh
+        run: ./scripts/Build-Exe.ps1 -Version "${{ github.ref_type == 'tag' && github.ref_name || '0.0.0' }}"
+
+      # Файл доступен во вкладке Actions даже без релиза
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CleanS-exe
+          path: dist/*
+
+      # Релиз создаётся только для тегов
+      - name: Публикация релиза
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/CleanS.exe
+            dist/CleanS.exe.sha256
+          generate_release_notes: true

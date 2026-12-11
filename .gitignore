@@ -1,0 +1,11 @@
+# Секреты и локальные настройки - никогда не коммитить
+.env
+*.token
+agent.token
+last-job.json
+# Служебное
+.DS_Store
+Thumbs.db
+*.log
+# Результат сборки
+dist/

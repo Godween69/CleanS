@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CleanS — очистка диска C и WSL</title>
+<style>
+/* Цвета и общие переменные */
+:root{--ink:#e9eefc;--dim:#a2b1d4;--glass:rgba(255,255,255,.065);--edge:rgba(255,255,255,.15);--acc:#7dd3fc;--ok:#6ee7b7;--warn:#fbbf24;--bad:#fb7185;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;color:var(--ink);background:#070b18;font:15px/1.55 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+/* Фон: размытые цветные пятна под стеклом */
+.bg{position:fixed;inset:0;z-index:-1;background:radial-gradient(55vw 50vh at 8% 0,#2447c488,transparent),radial-gradient(50vw 50vh at 100% 25%,#0e9aa766,transparent),radial-gradient(60vw 60vh at 45% 115%,#7c3aed66,transparent)}
+main{max-width:980px;margin:0 auto;padding:24px 16px 64px;display:grid;gap:16px}
+/* Стеклянная панель */
+.glass{background:var(--glass);border:1px solid var(--edge);border-radius:22px;backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);box-shadow:0 10px 40px #0006,inset 0 1px 0 #ffffff1f}
+h1{font-size:26px;margin:0;letter-spacing:-.01em}h2{margin:0;font-size:24px;letter-spacing:-.01em}h3{margin:0;font-size:16px}
+p{margin:0}.dim{color:var(--dim)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 22px;flex-wrap:wrap}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chip{padding:4px 12px;border-radius:99px;border:1px solid var(--edge);font-size:13px;color:var(--dim)}.chip.on{color:var(--ok)}.chip.off{color:var(--bad)}
+.btn{font:inherit;color:var(--ink);padding:10px 20px;border-radius:14px;border:1px solid var(--edge);background:#ffffff14;cursor:pointer;transition:background .15s,transform .1s}
+.btn:hover:not(:disabled){background:#ffffff26}.btn:active:not(:disabled){transform:scale(.98)}
+.btn.main{background:linear-gradient(135deg,#38bdf8cc,#6366f1cc);border-color:#ffffff55;font-weight:600}
+.btn.main:hover:not(:disabled){background:linear-gradient(135deg,#38bdf8,#6366f1)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.banner{padding:14px 20px;border-radius:16px;background:#fb718522;border:1px solid #fb718566}
+.hero{display:grid;grid-template-columns:200px 1fr;gap:28px;padding:26px;align-items:center}
+/* Кольцо свободного места */
+.ring{position:relative;width:200px;height:200px}.ring svg{transform:rotate(-90deg)}
+.ring .c{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.ring b{font-size:34px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.hero-txt{display:grid;gap:14px}
+.seg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.seg .btn{padding:6px 14px;font-size:14px;border-radius:99px}
+.grp{padding:8px 20px 12px}.grp>header{display:flex;justify-content:space-between;align-items:center;padding:12px 0 6px;gap:10px}
+/* Строка пункта очистки */
+.item{display:grid;grid-template-columns:auto 1fr auto auto;gap:4px 14px;align-items:center;padding:11px 0;border-top:1px solid #ffffff12}
+.mid{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}
+.sz{font-variant-numeric:tabular-nums;color:var(--dim);text-align:right;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag{font-size:12px;padding:1px 9px;border-radius:99px;border:1px solid}
+.tag.ok{color:var(--ok);border-color:#6ee7b766}.tag.warn{color:var(--warn);border-color:#fbbf2466}.tag.bad{color:var(--bad);border-color:#fb718588}
+.par{font-size:13px;color:var(--dim)}
+input[type=number]{width:64px;font:inherit;font-size:13px;color:var(--ink);background:#0004;border:1px solid var(--edge);border-radius:8px;padding:2px 6px}
+/* Кнопка-подсказка «i» */
+.i{width:26px;height:26px;border-radius:50%;border:1px solid var(--edge);background:#ffffff10;color:var(--acc);font:italic 700 14px Georgia,serif;cursor:pointer}
+.i[aria-expanded=true]{background:var(--acc);color:#06121f}
+.more{grid-column:2/-1;font-size:14px;color:var(--dim);display:grid;gap:4px;padding:2px 0 4px}
+.more[hidden]{display:none}.more b{color:var(--ink)}
+/* Переключатель */
+.sw{position:relative;display:block;width:42px;height:24px}.sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+.sw span{position:absolute;inset:0;border-radius:99px;background:#ffffff1f;border:1px solid var(--edge);transition:background .2s}
+.sw span::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked+span{background:#38bdf8aa}.sw input:checked+span::after{transform:translateX(18px)}
+.sw input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+.sec{padding:18px 22px;display:grid;gap:10px}
+.empty{padding:28px;text-align:center;color:var(--dim)}
+.note{font-size:14px;color:var(--dim)}.note.w{color:var(--warn)}
+textarea{width:100%;min-height:80px;font:13px Consolas,monospace;color:var(--ink);background:#0004;border:1px solid var(--edge);border-radius:12px;padding:10px}
+summary{cursor:pointer;font-weight:600}
+.bar{height:6px;border-radius:9px;background:#ffffff18;overflow:hidden}.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#38bdf8,#818cf8);transition:width .4s}
+pre{margin:0;max-height:300px;overflow:auto;font:12.5px/1.5 Consolas,monospace;background:#0005;border-radius:12px;padding:12px;white-space:pre-wrap}
+.l-ok{color:var(--ok)}.l-warn{color:var(--warn)}.l-err{color:var(--bad)}.l-out{color:var(--dim)}
+dialog{max-width:640px;width:calc(100% - 32px);color:var(--ink);background:#10172ce6;border:1px solid var(--edge);border-radius:22px;padding:24px;backdrop-filter:blur(24px)}
+dialog::backdrop{background:#0008;backdrop-filter:blur(4px)}
+dialog h2{font-size:20px;margin-bottom:10px}dialog h3{margin:14px 0 4px}dialog ul{margin:6px 0;padding-left:20px}
+.cvh{display:flex;gap:12px;align-items:center;padding:6px 0}.cvh small{display:block;color:var(--dim);word-break:break-all}
+/* Узкие экраны */
+@media(max-width:700px){.hero{grid-template-columns:1fr;justify-items:center;text-align:center}.item{grid-template-columns:auto 1fr auto}.i{grid-column:3;grid-row:1}.sz{grid-column:2;grid-row:2;text-align:left}.more{grid-column:1/-1}}
+/* Без анимаций, если так просит система */
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<main>
+  <header class="glass top">
+    <div><h1>CleanS</h1><p class="dim">Очистка диска C и сжатие виртуальных дисков WSL</p></div>
+    <div class="row"><span class="chip" id="chip">Подключаюсь к агенту…</span><button class="btn" id="helpBtn">Справка</button></div>
+  </header>
+
+  <div class="banner" id="off" hidden>Нет связи с агентом. Если идёт сжатие WSL, это нормально: Docker остановлен вместе с контейнером. Откройте <b>http://localhost:8787</b> или дождитесь перезапуска Docker. Агент не запущен? Запустите <b>agent\CleanS-Agent.ps1</b>.</div>
+
+  <!-- Главный блок: свободное место, итог, управление -->
+  <section class="glass hero">
+    <div class="ring">
+      <svg width="200" height="200" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52" fill="none" stroke="#ffffff1c" stroke-width="9"/><circle id="arc" cx="60" cy="60" r="52" fill="none" stroke="url(#g)" stroke-width="9" stroke-linecap="round" stroke-dasharray="326.7" stroke-dashoffset="326.7" style="transition:stroke-dashoffset .9s"/><defs><linearGradient id="g"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs></svg>
+      <div class="c"><b id="free">—</b><span class="dim" id="tot">диск C</span></div>
+    </div>
+    <div class="hero-txt">
+      <div><h2 id="est">Сначала просканируйте систему</h2><p class="dim" id="res">Сканирование ничего не удаляет: оно только показывает, что и сколько можно очистить.</p></div>
+      <div class="seg" role="group" aria-label="Пресеты">
+        <span class="dim">Выбрать:</span>
+        <button class="btn" data-p="safe">Только безопасное</button><button class="btn" data-p="bal">Сбалансированно</button><button class="btn" data-p="max">Всё</button><button class="btn" data-p="none">Снять всё</button>
+      </div>
+      <div class="row">
+        <button class="btn" id="scan">Сканировать</button>
+        <button class="btn main" id="run" disabled>Очистить выбранное</button>
+        <label class="row note"><span class="sw"><input type="checkbox" id="dry"><span></span></span>Пробный запуск</label>
+        <button class="i" data-tip="dry" aria-label="Что такое пробный запуск" aria-expanded="false">i</button>
+      </div>
+      <p class="note" id="dryinfo" hidden>В пробном режиме агент считает и показывает в журнале, что было бы удалено, но ничего не трогает. Хороший первый запуск.</p>
+    </div>
+  </section>
+
+  <!-- Пункты очистки: заполняются скриптом -->
+  <div id="groups"></div>
+
+  <section class="glass sec" id="cbox" hidden>
+    <div class="row" style="justify-content:space-between"><h3>Сжатие виртуальных дисков WSL (VHDX)</h3><button class="i" data-tip="compact" aria-label="О сжатии" aria-expanded="false">i</button></div>
+    <p class="note" id="compactinfo" hidden>Файл VHDX растёт, когда Linux что-то пишет, но сам не уменьшается, когда вы удаляете файлы внутри. Сжатие возвращает освобождённые блоки Windows — именно тогда место появляется на диске C. Перед сжатием выполняется wsl --shutdown: остановятся все дистрибутивы и Docker Desktop, а с ним и контейнер этого интерфейса (прогресс будет виден на http://localhost:8787).</p>
+    <div id="vh"></div>
+    <label class="row note"><span class="sw"><input type="checkbox" id="rst" checked><span></span></span>Запустить WSL снова после сжатия</label>
+  </section>
+
+  <details class="glass sec">
+    <summary>Исключения: что не трогать</summary>
+    <p class="note">По одному шаблону на строку, сравниваются с полным путём. Windows: <code>*\Temp\MyApp\*</code>. Linux (начинается с /): <code>/tmp/keep/*</code>. Файлы, подходящие под шаблон, не удаляются.</p>
+    <textarea id="ex" spellcheck="false" placeholder="*\Temp\MyApp\*&#10;/tmp/keep/*"></textarea>
+  </details>
+
+  <section class="glass sec">
+    <div class="row" style="justify-content:space-between"><h3>Журнал</h3><div class="row"><span class="dim" id="lbl"></span><button class="btn" id="cancel" hidden style="padding:4px 14px">Остановить</button></div></div>
+    <div class="bar"><i id="bar"></i></div>
+    <pre id="log" aria-live="polite">Здесь появится ход выполнения.</pre>
+  </section>
+</main>
+
+<!-- Справка -->
+<dialog id="help">
+  <h2>Справка</h2>
+  <h3>Что это</h3><p>CleanS очищает временные файлы Windows, кэши внутри WSL и сжимает виртуальные диски WSL, которые раздувают диск C.</p>
+  <h3>Как это работает</h3>
+  <ul><li>Работу выполняет агент на Windows с правами администратора (контейнер только показывает интерфейс).</li><li><b>Сканировать</b> — посчитать, что можно освободить. Ничего не удаляется.</li><li>Отметьте нужное переключателями, при необходимости измените срок («старше, дн.») и нажмите <b>Очистить выбранное</b>.</li></ul>
+  <h3>Уровни риска</h3>
+  <ul><li><span class="tag ok">безопасно</span> кэши и временные файлы, которые система восстановит сама.</li><li><span class="tag warn">осторожно</span> удаляется то, что может быть нужно (корзина, зависимости, Docker).</li><li><span class="tag bad">необратимо</span> нельзя откатить; перед запуском потребуется подтверждение.</li></ul>
+  <h3>Почему на диске C не сразу стало больше места</h3>
+  <p>Очистка внутри WSL освобождает место внутри VHDX. На диске C оно появится только после сжатия VHDX.</p>
+  <h3>Гибкость</h3>
+  <ul><li>Пресеты выбирают пункты по уровню риска, дальше можно править вручную.</li><li>Для временных файлов задаётся возраст: свежие остаются.</li><li>Исключения защищают нужные пути по шаблону.</li><li>Пробный запуск показывает результат без удаления.</li></ul>
+  <h3>Безопасность</h3>
+  <p>Агент принимает команды только с localhost и из контейнера (по токену из %ProgramData%\CleanS\agent.token) и работает только с пунктами, найденными при сканировании.</p>
+  <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn main" data-close>Понятно</button></div>
+</dialog>
+
+<!-- Подтверждение запуска -->
+<dialog id="confirm">
+  <h2>Подтвердите запуск</h2>
+  <div id="cbody"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" data-close>Отмена</button><button class="btn main" id="go">Запустить</button></div>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Запрос к API агента; заголовок X-CleanS защищает от запросов с чужих сайтов
+const api=(p,o={})=>fetch('/api/'+p,{...o,headers:{'X-CleanS':'1','Content-Type':'application/json'}}).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const post=(p,b={})=>api(p,{method:'POST',body:JSON.stringify(b)});
+const fmt=b=>b>=2**30?(b/2**30).toFixed(2)+' ГБ':Math.round(b/2**20)+' МБ';
+// Уровни риска: подпись и цвет
+const RISK={safe:['безопасно','ok'],caution:['осторожно','warn'],danger:['необратимо','bad']};
+// Состояние: каталог пунктов, VHDX, выбор пользователя, журнал
+let cat=[],vh=[],sel={},csel=new Set(),logN=0,running=false,off=false,kind='';
+
+function chip(ok){const c=$('#chip');c.textContent=ok?'Агент подключён':'Нет связи с агентом';c.className='chip '+(ok?'on':'off')}
+// Кольцо свободного места на диске C
+function ring(f,t){const used=1-f/t;$('#arc').style.strokeDashoffset=326.7*(1-used);$('#free').textContent=fmt(f);$('#tot').textContent='свободно из '+fmt(t)}
+// Перерисовка списка пунктов и дисков VHDX
+function render(){
+  const g={};cat.forEach(i=>(g[i.group]??=[]).push(i));
+  $('#groups').innerHTML=Object.entries(g).map(([n,items])=>`<section class="glass grp"><header><h3>${esc(n)}</h3>${items[0].distro?`<button class="btn" data-top="${esc(items[0].distro)}" style="padding:4px 14px;font-size:13px">Крупнейшие каталоги</button>`:''}</header>${items.map(row).join('')}</section>`).join('')||'<section class="glass empty">Нажмите «Сканировать», чтобы увидеть, что можно очистить.</section>';
+  $('#cbox').hidden=!vh.length;
+  $('#vh').innerHTML=vh.map((v,k)=>`<label class="cvh"><span class="sw"><input type="checkbox" data-v="${k}" ${csel.has(v.path)?'checked':''}><span></span></span><span><b>${esc(v.label)}</b> — ${fmt(v.size)}<small>${esc(v.path)}</small></span></label>`).join('');
+  est();
+}
+// Разметка одного пункта
+function row(i){const s=sel[i.id],r=RISK[i.risk];
+  const size=i.size!=null?(i.size>0?fmt(i.size):'пусто'):esc(i.hint||'—');
+  return `<div class="item" data-id="${esc(i.id)}"><label class="sw"><input type="checkbox" ${s.on?'checked':''} aria-label="${esc(i.title)}"><span></span></label>
+  <div class="mid"><b>${esc(i.title)}</b><span class="tag ${r[1]}">${r[0]}</span>${i.param?`<span class="par">${esc(i.param.label)} <input type="number" min="${i.param.min}" value="${s.val}"></span>`:''}</div>
+  <span class="sz" title="${esc(i.hint||'')}">${size}</span>
+  <button class="i" aria-label="Подробнее" aria-expanded="false">i</button>
+  <div class="more" hidden><p>${esc(i.info)}</p><p><b>Что произойдёт:</b> ${esc(i.effect)}</p></div></div>`}
+// Сумма выбранного к освобождению
+function est(){
+  const on=cat.filter(i=>sel[i.id]?.on),sum=on.reduce((a,i)=>a+(i.size||0),0);
+  $('#est').textContent=cat.length?(on.length?`К очистке: ${fmt(sum)}`:'Ничего не выбрано'):'Сначала просканируйте систему';
+  $('#run').disabled=running||!(on.length||csel.size);
+}
+// Пресеты: выбор пунктов по уровню риска
+function preset(p){cat.forEach(i=>{sel[i.id].on=p==='none'?false:p==='safe'?i.risk==='safe':p==='bal'?i.risk!=='danger':true});render()}
+// Блокировка кнопок на время работы агента
+function lock(b){$('#scan').disabled=b;$('#cancel').hidden=!b;$$('[data-p],[data-top]').forEach(x=>x.disabled=b);est()}
+// Добавить строки в журнал
+function addLog(lines){const p=$('#log');if(!lines.length)return;if(!logN||p.dataset.empty!=='0'){p.textContent='';p.dataset.empty='0'}
+  lines.forEach(l=>{const d=document.createElement('div');d.className='l-'+l.l;d.textContent=`${l.t}  ${l.m}`;p.append(d)});p.scrollTop=p.scrollHeight}
+// Загрузить каталог и свободное место
+async function load(){
+  const c=await api('catalog');cat=c.catalog;vh=c.vhdx;
+  cat.forEach(i=>{sel[i.id]??={on:i.on,val:i.param?i.param.val:0}});
+  ring(c.free,c.total);
+  if(c.result)$('#res').textContent=`Последний запуск ${c.result.at}${c.result.dry?' (пробный)':''}: освобождено ${fmt(Math.max(0,c.result.freed))} на диске C.`;
+  render();
+}
+// Собрать запрос на запуск из выбора пользователя
+function payload(){return{dry:$('#dry').checked,excludes:$('#ex').value.split('\n').map(s=>s.trim()).filter(Boolean),restart:$('#rst').checked,compact:[...csel],
+  items:cat.filter(i=>sel[i.id].on).map(i=>({id:i.id,days:i.param?.key==='days'?+sel[i.id].val:0,keepMB:i.param?.key==='keepMB'?+sel[i.id].val:100}))}}
+// Окно подтверждения с предупреждениями
+function openConfirm(){
+  const p=payload(),dang=cat.filter(i=>sel[i.id].on&&i.risk==='danger');
+  $('#cbody').innerHTML=`<p class="dim">${p.dry?'Пробный запуск: ничего не будет удалено.':'Будет выполнено:'}</p><ul>${cat.filter(i=>sel[i.id].on).map(i=>`<li>${esc(i.title)}${i.group.startsWith('WSL')?' ('+esc(i.distro)+')':''}</li>`).join('')}${p.compact.length?`<li>Сжатие VHDX: ${p.compact.length} шт.</li>`:''}</ul>`
+   +(dang.length&&!p.dry?`<p class="note w">Отмечены необратимые действия: ${dang.map(i=>esc(i.title)).join(', ')}.</p>`:'')
+   +(p.compact.length&&!p.dry?`<p class="note w">Будет выполнен wsl --shutdown: остановятся все WSL, Docker Desktop и этот контейнер. Сохраните работу.</p>`:'');
+  $('#confirm').showModal();
+}
+// После задачи: обновить данные и пересканировать
+async function finish(){await load();if(kind==='run'&&!$('#dry').checked)post('scan').catch(()=>{})}
+// Опрос агента: журнал, прогресс и обрыв связи (при сжатии WSL контейнер останавливается)
+async function tick(){
+  try{
+    const j=await api('job?since='+logN);
+    if(off){off=false;$('#off').hidden=true;load()}
+    chip(true);
+    if(j.logTotal<logN){logN=0;$('#log').textContent='';return setTimeout(tick,300)}
+    addLog(j.log);logN=j.logTotal;$('#bar').style.width=j.progress+'%';$('#lbl').textContent=j.label;
+    if(j.status==='running'){running=true;kind=j.kind;lock(true)}
+    else if(running){running=false;lock(false);await finish()}
+  }catch(e){off=true;$('#off').hidden=false;chip(false)}
+  setTimeout(tick,running?800:2500);
+}
+
+// Делегирование событий: кнопки, подсказки «i», пресеты
+document.addEventListener('click',e=>{
+  const t=e.target.closest('button,input');if(!t)return;
+  if(t.dataset.p)preset(t.dataset.p);
+  if(t.dataset.top)post('top',{distro:t.dataset.top}).then(()=>{logN=0;$('#log').textContent=''});
+  if(t.dataset.tip){const x=$(t.dataset.tip==='dry'?'#dryinfo':'#compactinfo');x.hidden=!x.hidden;t.setAttribute('aria-expanded',!x.hidden)}
+  else if(t.classList.contains('i')){const m=t.parentElement.querySelector('.more');m.hidden=!m.hidden;t.setAttribute('aria-expanded',!m.hidden)}
+  if('close' in t.dataset)t.closest('dialog').close();
+});
+// Переключатели, сроки, выбор VHDX
+document.addEventListener('change',e=>{
+  const t=e.target,it=t.closest('.item');
+  if(it&&t.type==='checkbox'){sel[it.dataset.id].on=t.checked;est()}
+  else if(it&&t.type==='number'){sel[it.dataset.id].val=Math.max(+t.min,+t.value||0)}
+  else if(t.dataset.v!==undefined){const p=vh[+t.dataset.v].path;t.checked?csel.add(p):csel.delete(p);est()}
+});
+$('#scan').onclick=()=>{logN=0;$('#log').textContent='';post('scan').catch(()=>{})};
+$('#run').onclick=openConfirm;
+$('#go').onclick=()=>{$('#confirm').close();logN=0;$('#log').textContent='';post('run',payload()).catch(()=>{})};
+$('#cancel').onclick=()=>post('cancel');
+$('#helpBtn').onclick=()=>$('#help').showModal();
+load().catch(()=>{});tick();
+</script>
+</body>
+</html>

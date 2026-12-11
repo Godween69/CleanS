@@ -1,0 +1,16 @@
+# CleanS: контейнер с веб-интерфейсом (nginx). Всю работу выполняет агент на Windows.
+services:
+  cleans:
+    image: nginx:alpine
+    container_name: cleans-web
+    restart: unless-stopped
+    # Интерфейс доступен только с этого компьютера
+    ports: ["127.0.0.1:${CLEANS_WEB_PORT:-8080}:80"]
+    environment:
+      CLEANS_TOKEN: ${CLEANS_TOKEN:?Сначала запустите agent\CleanS-Agent.ps1 - он создаст .env с токеном}
+      CLEANS_AGENT_PORT: ${CLEANS_AGENT_PORT:-8787}
+    # Адрес Windows-хоста внутри контейнера
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - ./ui:/usr/share/nginx/html:ro
+      - ./nginx.conf.template:/etc/nginx/templates/default.conf.template:ro

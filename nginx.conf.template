@@ -1,0 +1,15 @@
+# Шаблон nginx: переменные ${...} подставляются из окружения контейнера при старте
+server {
+  listen 80;
+  root /usr/share/nginx/html;
+
+  # API проксируется агенту на хосте; токен добавляется здесь, в браузер он не попадает
+  location /api/ {
+    proxy_pass http://host.docker.internal:${CLEANS_AGENT_PORT};
+    proxy_set_header Host host.docker.internal:${CLEANS_AGENT_PORT};
+    proxy_set_header X-CleanS-Token ${CLEANS_TOKEN};
+    proxy_read_timeout 30s;
+  }
+
+  location / { try_files $uri /index.html; add_header Cache-Control no-store; }
+}

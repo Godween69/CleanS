@@ -1,0 +1,4 @@
+* text=auto
+# PowerShell-скрипты с кириллицей: UTF-8 с BOM и CRLF, иначе Windows PowerShell 5.1 испортит текст
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
