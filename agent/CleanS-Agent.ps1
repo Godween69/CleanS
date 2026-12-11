@@ -325,7 +325,7 @@ while ($L.IsListening) {
         if ($r.HasEntityBody) { $body = (New-Object IO.StreamReader($r.InputStream, [Text.Encoding]::UTF8)).ReadToEnd() | ConvertFrom-Json }
         switch -Regex ("$($r.HttpMethod) $path") {
             '^GET /$' {
-                $html = if ($UiEmbedded) { [Convert]::FromBase64String($UiEmbedded) } else { [IO.File]::ReadAllBytes("$Root\ui\index.html") }
+                [byte[]]$html = if ($UiEmbedded) { [Convert]::FromBase64String($UiEmbedded) } else { [IO.File]::ReadAllBytes("$Root\ui\index.html") }
                 Send $c 200 $html 'text/html; charset=utf-8'
             }
             '^GET /api/job$' {
